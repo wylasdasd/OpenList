@@ -210,6 +210,21 @@
     .diff-del { color: var(--danger); background: var(--danger-bg); display: inline-block; min-width: 100%; }
     .diff-hunk { color: var(--info); font-weight: 600; }
 
+    .api-block {
+      border: 1px solid var(--border); border-radius: 8px; background: var(--bg);
+      padding: 10px 12px; margin-bottom: 10px;
+    }
+    .api-block-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 6px; font-size: 12.5px; font-weight: 600;
+    }
+    pre.code {
+      background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px;
+      padding: 10px; font-size: 12px; overflow-x: auto; margin: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre;
+    }
+
     #toast {
       position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff;
       padding: 10px 16px; border-radius: 8px; font-size: 13px; display: none; z-index: 100;
@@ -433,6 +448,28 @@
     </div>
   </div>
 
+  <!-- API Usage Modal -->
+  <div id="apiModal" class="modal-backdrop">
+    <div class="modal" style="max-width:780px">
+      <div class="modal-head">
+        <h2 id="apiModalTitle">API 用法</h2>
+        <button class="sm" onclick="closeModal('apiModal')">关闭</button>
+      </div>
+      <div id="apiModalMeta" class="hint" style="margin-bottom:8px"></div>
+      <p class="hint" style="margin:0 0 10px">
+        鉴权请使用 OpenList <b>管理后台 → 设置 → 其他 → 令牌</b> 中的管理员令牌，放在 <code>Authorization</code> 请求头中（<b>直接填令牌本身，不要加 <code>Bearer </code> 前缀</b>）。
+      </p>
+      <div class="check-row" style="margin-bottom:12px">
+        <input id="apiUseCurrentToken" type="checkbox" onchange="renderApiSnippets()" />
+        <label for="apiUseCurrentToken" style="margin:0;font-weight:400">临时填入我当前浏览器的登录 Token（注意保密，默认用占位符）</label>
+      </div>
+      <div id="apiSnippets"></div>
+      <div class="modal-foot">
+        <button onclick="closeModal('apiModal')">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast"></div>
 
   <script>
@@ -629,6 +666,7 @@
             <button class="sm" onclick="downloadRaw(${r.id})">下载源头原版</button>
             ${r.mode === 'managed_local' ? `<button class="sm" onclick="openUploadModal(${r.id})">上传/粘贴生效文件</button>` : ''}
             ${r.mode === 'managed_local' ? `<button class="sm" onclick="validateActive(${r.id})">校验格式</button>` : ''}
+            <button class="sm" onclick="openApiModal(${r.id})">API 用法</button>
             <button class="sm" onclick="openRuleModal(${r.id})">编辑</button>
             <button class="sm danger" onclick="deleteRule(${r.id})">删除</button>
           </div>
@@ -1096,6 +1134,68 @@
       } catch (e) {
         toast(e.message, 'err');
       }
+    }
+
+    let currentApiRuleId = null;
+    let currentApiSnippets = [];
+
+    function openApiModal(id) {
+      const r = findRule(id);
+      if (!r) return;
+      currentApiRuleId = id;
+      document.getElementById('apiModalTitle').textContent = `API 用法 - ${r.name}`;
+      document.getElementById('apiModalMeta').textContent = `规则 ID: ${r.id}  |  路径标识 (Slug): ${r.slug}`;
+      document.getElementById('apiUseCurrentToken').checked = false;
+      renderApiSnippets();
+      openModal('apiModal');
+    }
+
+    function renderApiSnippets() {
+      const r = findRule(currentApiRuleId);
+      if (!r) return;
+      const originBase = location.origin + BASE;
+      const useCur = document.getElementById('apiUseCurrentToken').checked;
+      const tok = (useCur && getToken()) ? getToken() : '<你的管理员令牌>';
+      const ext = extForPreset(r.preset);
+      const rawFile = r.raw_vfs_path ? baseName(r.raw_vfs_path) : `${r.slug}-raw${ext}`;
+      const activeFile = r.active_vfs_path ? baseName(r.active_vfs_path) : `config${ext}`;
+
+      const items = [];
+      if (r.mode === 'managed_local') {
+        items.push({
+          title: '1. 上传生效文件（本地文件上传 / 推荐，Windows PowerShell 请将 curl 改为 curl.exe）',
+          code: `curl -X POST "${originBase}/api/admin/sub/upload_active?id=${r.id}" \\\n  -H "Authorization: ${tok}" \\\n  -F "file=@${activeFile}"`
+        });
+        items.push({
+          title: '2. 上传生效文件（JSON 直接推正文，适合脚本 / AI 回调）',
+          code: `curl -X POST "${originBase}/api/admin/sub/upload_active" \\\n  -H "Authorization: ${tok}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"id": ${r.id}, "content": "这里放改好的配置文件正文"}'`
+        });
+      }
+      const nextIdx = items.length + 1;
+      items.push({
+        title: `${nextIdx}. 下载源头原版文件`,
+        code: `curl -L "${originBase}/api/admin/sub/download_raw?id=${r.id}" \\\n  -H "Authorization: ${tok}" \\\n  -o "${rawFile}"`
+      });
+      items.push({
+        title: `${nextIdx + 1}. 触发检查上游更新`,
+        code: `curl -X POST "${originBase}/api/admin/sub/check" \\\n  -H "Authorization: ${tok}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"id": ${r.id}, "force_save": true}'`
+      });
+
+      currentApiSnippets = items.map(it => it.code);
+      document.getElementById('apiSnippets').innerHTML = items.map((it, idx) => `
+        <div class="api-block">
+          <div class="api-block-head">
+            <span>${esc(it.title)}</span>
+            <button type="button" class="sm" onclick="copyApiSnippet(${idx})">复制</button>
+          </div>
+          <pre class="code">${esc(it.code)}</pre>
+        </div>`).join('');
+    }
+
+    function copyApiSnippet(idx) {
+      const code = currentApiSnippets[idx];
+      if (code === undefined) return;
+      copyText(code);
     }
 
     function openModal(id) { document.getElementById(id).classList.add('open'); }
