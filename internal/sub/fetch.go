@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	stdnet "net"
 	"net/http"
 	"net/url"
