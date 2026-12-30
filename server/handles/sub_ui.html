@@ -153,6 +153,34 @@
     @media (max-width: 680px) { .form-grid { grid-template-columns: 1fr; } }
     .check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
     .check-row input[type=checkbox] { width: auto; }
+    .preset-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .preset-tab {
+      border: 1px solid var(--border); background: var(--input-bg); color: var(--text);
+      padding: 9px 12px; border-radius: 8px; font-size: 13px; font-weight: 600;
+      cursor: pointer; text-align: center; transition: .15s ease;
+    }
+    .preset-tab:hover { background: var(--code-bg); }
+    .preset-tab.active {
+      border-color: var(--primary); background: var(--info-bg); color: var(--info);
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .chip {
+      border: 1px solid var(--border); background: var(--code-bg); color: var(--text);
+      padding: 3px 9px; border-radius: 999px; font-size: 12px; cursor: pointer;
+    }
+    .chip:hover { border-color: var(--primary); color: var(--info); }
+    details.adv {
+      margin-top: 14px; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; background: var(--bg);
+    }
+    details.adv > summary {
+      cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--muted);
+      user-select: none; list-style: none;
+    }
+    details.adv > summary::-webkit-details-marker { display: none; }
+    details.adv > summary::before { content: '▸ '; }
+    details.adv[open] > summary::before { content: '▾ '; }
+    details.adv[open] > summary { margin-bottom: 12px; color: var(--text); }
 
     .login-box { max-width: 420px; margin: 60px auto; }
     .empty { text-align: center; padding: 48px 16px; color: var(--muted); }
@@ -223,7 +251,8 @@
         <div class="toolbar">
           <button class="primary" onclick="openRuleModal()">+ 新建规则</button>
           <button onclick="loadRules()">刷新列表</button>
-          <a class="btn" href="/">返回 OpenList</a>
+          <a class="btn" id="backManageLink" href="/@manage">返回管理后台</a>
+          <a class="btn" id="backHomeLink" href="/">返回 OpenList</a>
           <button onclick="logout()">退出登录</button>
         </div>
       </header>
@@ -240,112 +269,124 @@
 
   <!-- Create/Edit Modal -->
   <div id="ruleModal" class="modal-backdrop">
-    <div class="modal">
+    <div class="modal" style="max-width:620px">
       <div class="modal-head">
         <h2 id="ruleModalTitle">新建规则</h2>
         <button class="sm" onclick="closeModal('ruleModal')">关闭</button>
       </div>
       <input type="hidden" id="f_id" />
+      <input type="hidden" id="f_preset" value="proxy_sub" />
+
       <div class="form-grid">
-        <div>
-          <label>规则名称 *</label>
-          <input id="f_name" placeholder="例如：主力机场软路由" />
-        </div>
-        <div>
-          <label>固定路径标识 (Slug) *</label>
-          <input id="f_slug" placeholder="例如：router" />
-          <div class="hint">对外地址：/@sub/<span id="slugPreview">router</span>?token=...</div>
-        </div>
-        <div>
-          <label>预设模板</label>
-          <select id="f_preset" onchange="onPresetChange()">
-            <option value="proxy_sub">代理订阅 (Clash / Mihomo / sing-box)</option>
-            <option value="generic_file">通用远程文件 (IPTV / 规则集 / 文本)</option>
-          </select>
-        </div>
-        <div>
-          <label>转发模式</label>
-          <select id="f_mode" onchange="onModeChange()">
-            <option value="managed_local">本地托管（正文发修改后文件 + 头信息从源头拿）</option>
-            <option value="live_proxy">实时透传（每次直接转发源头最新内容）</option>
-          </select>
-        </div>
         <div class="form-full">
-          <label>上游源头链接 *</label>
-          <input id="f_upstream_url" placeholder="https://example.com/subscribe?..." />
-        </div>
-        <div>
-          <label>源头原版文件路径 (OpenList 网盘)</label>
-          <input id="f_raw_path" placeholder="/clash/raw.yaml" />
-          <div class="hint">检测到上游变更时自动下载到这里，供你下载给 AI 改</div>
-        </div>
-        <div id="activePathWrap">
-          <label>生效文件路径 (OpenList 网盘) *</label>
-          <input id="f_active_path" placeholder="/clash/config.yaml" />
-          <div class="hint">改完上传覆盖这里；订阅链接永远发这一份</div>
-        </div>
-        <div>
-          <label>访问密码 (Token)</label>
-          <div style="display:flex;gap:6px">
-            <input id="f_token" placeholder="留空自动生成随机密码" />
-            <button type="button" class="sm" onclick="genRandomToken()">随机</button>
+          <label>类型</label>
+          <div class="preset-tabs">
+            <button type="button" class="preset-tab active" data-preset="proxy_sub" onclick="selectPreset('proxy_sub')">代理订阅（Clash / 软路由）</button>
+            <button type="button" class="preset-tab" data-preset="generic_file" onclick="selectPreset('generic_file')">通用远程文件（IPTV / 规则等）</button>
           </div>
         </div>
-        <div>
-          <label>请求上游时的 User-Agent</label>
-          <input id="f_ua" placeholder="clash.meta" />
-        </div>
-        <div>
-          <label>上游代理地址（可选）</label>
-          <input id="f_proxy" placeholder="http://127.0.0.1:7890 或 socks5://..." />
-        </div>
-        <div>
-          <label>定时检查源头间隔（分钟）</label>
-          <input id="f_interval" type="number" min="0" value="0" />
-          <div class="hint">0 表示仅手动点击「检查上游」或在拉取头信息时比对</div>
-        </div>
-        <div>
-          <label>头信息缓存时间（秒）</label>
-          <input id="f_ttl" type="number" min="0" value="300" />
-          <div class="hint">避免软路由频繁刷新时反复请求源头</div>
-        </div>
-        <div>
-          <label>上游超时时间（秒）</label>
-          <input id="f_timeout" type="number" min="3" max="120" value="20" />
+        <div class="form-full">
+          <label>名称 *</label>
+          <input id="f_name" placeholder="例如：主力机场" oninput="onBasicInput()" />
         </div>
         <div class="form-full">
-          <label>透传的非文件响应头（逗号分隔）</label>
-          <input id="f_pass_headers" placeholder="subscription-userinfo,profile-update-interval,profile-web-page-url,content-disposition,content-type" />
+          <label>源头链接 *</label>
+          <input id="f_upstream_url" placeholder="粘贴你的订阅链接或远程文件地址" />
         </div>
-        <div>
-          <label>输出文件名（可选）</label>
-          <input id="f_filename" placeholder="留空默认用生效文件名" />
-        </div>
-        <div>
-          <label>输出 Content-Type（可选）</label>
-          <input id="f_ct" placeholder="text/yaml; charset=utf-8" />
-        </div>
-        <div>
-          <label>自定义请求头（JSON，可选）</label>
-          <input id="f_req_headers" placeholder='{"Authorization":"Bearer xxx"}' />
-        </div>
-        <div>
-          <label>固定附加响应头（JSON，可选）</label>
-          <input id="f_static_headers" placeholder='{"profile-update-interval":"24"}' />
-        </div>
-        <div class="check-row">
-          <input id="f_enabled" type="checkbox" checked />
-          <label for="f_enabled" style="margin:0">启用此规则</label>
-        </div>
-        <div class="check-row">
-          <input id="f_validate_yaml" type="checkbox" checked />
-          <label for="f_validate_yaml" style="margin:0">开启 YAML 格式校验（防 AI 改坏配置）</label>
-        </div>
-        <div class="check-row">
-          <input id="f_insecure" type="checkbox" />
-          <label for="f_insecure" style="margin:0">跳过上游 TLS 证书校验</label>
+        <div class="form-full" id="dirWrap">
+          <label>网盘保存目录 *</label>
+          <input id="f_dir" placeholder="例如：/local/clash" oninput="onDirInput()" />
+          <div id="dirChips" class="chips"></div>
+          <div id="derivedPathsHint" class="hint"></div>
         </div>
       </div>
+
+      <details id="advSection" class="adv">
+        <summary>高级设置（代理 / 定时检查 / 自定义路径与响应头，一般不用改）</summary>
+        <div class="form-grid">
+          <div class="form-full">
+            <label>转发模式</label>
+            <select id="f_mode" onchange="onModeChange()">
+              <option value="managed_local">本地托管（正文发修改后文件 + 头信息从源头拿）</option>
+              <option value="live_proxy">实时透传（每次直接转发源头最新内容）</option>
+            </select>
+          </div>
+          <div>
+            <label>固定路径标识 (Slug)</label>
+            <input id="f_slug" placeholder="留空自动生成" oninput="onSlugInput()" />
+            <div class="hint">对外地址：/@sub/<span id="slugPreview">自动生成</span>?token=...</div>
+          </div>
+          <div>
+            <label>访问密码 (Token)</label>
+            <div style="display:flex;gap:6px">
+              <input id="f_token" placeholder="留空自动生成随机密码" />
+              <button type="button" class="sm" onclick="genRandomToken()">随机</button>
+            </div>
+          </div>
+          <div>
+            <label>上游代理地址（可选）</label>
+            <input id="f_proxy" placeholder="http://127.0.0.1:7890 或 socks5://..." />
+          </div>
+          <div>
+            <label>定时检查间隔（分钟）</label>
+            <input id="f_interval" type="number" min="0" value="0" />
+            <div class="hint">0 = 仅手动检查或在拉取头信息时比对</div>
+          </div>
+          <div>
+            <label>源头原版文件路径</label>
+            <input id="f_raw_path" placeholder="/local/clash/xxx-raw.yaml" oninput="onCustomPathInput()" />
+          </div>
+          <div id="activePathWrap">
+            <label>生效文件路径</label>
+            <input id="f_active_path" placeholder="/local/clash/xxx.yaml" oninput="onCustomPathInput()" />
+          </div>
+          <div>
+            <label>请求 User-Agent</label>
+            <input id="f_ua" placeholder="clash.meta" />
+          </div>
+          <div>
+            <label>头信息缓存时间（秒）</label>
+            <input id="f_ttl" type="number" min="0" value="300" />
+          </div>
+          <div>
+            <label>上游超时时间（秒）</label>
+            <input id="f_timeout" type="number" min="3" max="120" value="20" />
+          </div>
+          <div>
+            <label>输出文件名（可选）</label>
+            <input id="f_filename" placeholder="留空默认用生效文件名" />
+          </div>
+          <div class="form-full">
+            <label>透传的非文件响应头（逗号分隔）</label>
+            <input id="f_pass_headers" placeholder="subscription-userinfo,profile-update-interval,profile-web-page-url,content-disposition,content-type" />
+          </div>
+          <div class="form-full">
+            <label>输出 Content-Type（可选）</label>
+            <input id="f_ct" placeholder="text/yaml; charset=utf-8" />
+          </div>
+          <div>
+            <label>自定义请求头（JSON，可选）</label>
+            <input id="f_req_headers" placeholder='{"Authorization":"Bearer xxx"}' />
+          </div>
+          <div>
+            <label>固定附加响应头（JSON，可选）</label>
+            <input id="f_static_headers" placeholder='{"profile-update-interval":"24"}' />
+          </div>
+          <div class="check-row">
+            <input id="f_enabled" type="checkbox" checked />
+            <label for="f_enabled" style="margin:0">启用此规则</label>
+          </div>
+          <div class="check-row">
+            <input id="f_validate_yaml" type="checkbox" checked />
+            <label for="f_validate_yaml" style="margin:0">开启 YAML 格式校验（防 AI 改坏配置）</label>
+          </div>
+          <div class="check-row form-full">
+            <input id="f_insecure" type="checkbox" />
+            <label for="f_insecure" style="margin:0">跳过上游 TLS 证书校验</label>
+          </div>
+        </div>
+      </details>
+
       <div class="modal-foot">
         <button onclick="closeModal('ruleModal')">取消</button>
         <button class="primary" onclick="saveRule()">保存</button>
@@ -395,8 +436,12 @@
   <div id="toast"></div>
 
   <script>
+    const BASE = location.pathname.replace(/\/@sub-admin\/?$/, '');
     let rules = [];
     let presets = [];
+
+    document.getElementById('backManageLink').href = BASE + '/@manage';
+    document.getElementById('backHomeLink').href = (BASE || '') + '/';
 
     function getToken() { return localStorage.getItem('token') || ''; }
     function setToken(t) { localStorage.setItem('token', t); }
@@ -465,7 +510,7 @@
       try {
         const username = document.getElementById('loginUser').value.trim();
         const password = document.getElementById('loginPass').value;
-        const resp = await fetch('/api/auth/login', {
+        const resp = await fetch(BASE + '/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ username, password })
@@ -496,7 +541,7 @@
     async function initApp() {
       if (!getToken()) { showLogin(); return; }
       try {
-        presets = await api('/api/admin/sub/presets');
+        presets = await api(BASE + '/api/admin/sub/presets');
         showApp();
         await loadRules();
       } catch (e) {
@@ -506,7 +551,7 @@
 
     async function loadRules() {
       try {
-        rules = await api('/api/admin/sub/list') || [];
+        rules = await api(BASE + '/api/admin/sub/list') || [];
         renderRules();
       } catch (e) {
         toast(e.message, 'err');
@@ -527,7 +572,7 @@
     }
 
     function renderRuleCard(r) {
-      const fullUrl = location.origin + r.sub_path;
+      const fullUrl = location.origin + BASE + r.sub_path;
       let statusBadge = `<span class="badge ok">✅ 已同步</span>`;
       if (r.last_check_error) statusBadge = `<span class="badge err">❌ 检查失败</span>`;
       else if (r.upstream_changed) statusBadge = `<span class="badge warn">⚠️ 上游已变更</span>`;
@@ -595,7 +640,7 @@
     function copyRuleUrl(id) {
       const r = findRule(id);
       if (!r) return;
-      copyText(location.origin + r.sub_path);
+      copyText(location.origin + BASE + r.sub_path);
     }
 
     function copyText(text) {
@@ -607,7 +652,7 @@
       const old = btn.textContent;
       btn.textContent = '检查中...';
       try {
-        const res = await api('/api/admin/sub/check', { method: 'POST', json: { id, force_save: true } });
+        const res = await api(BASE + '/api/admin/sub/check', { method: 'POST', json: { id, force_save: true } });
         toast(res.changed ? '⚠️ 检测到上游发生变更，已更新原版文件！' : '检查完成，上游无变化', res.changed ? '' : 'ok');
         await loadRules();
       } catch (e) {
@@ -622,7 +667,7 @@
     async function ackRule(id) {
       if (!confirm('确认忽略本次上游变更，将当前最新上游设为新基线？')) return;
       try {
-        await api('/api/admin/sub/ack', { method: 'POST', json: { id } });
+        await api(BASE + '/api/admin/sub/ack', { method: 'POST', json: { id } });
         toast('已清除变更标记', 'ok');
         await loadRules();
       } catch (e) {
@@ -634,7 +679,7 @@
       const r = findRule(id);
       const name = r ? r.name : ('#' + id);
       try {
-        const d = await api('/api/admin/sub/diff?id=' + id);
+        const d = await api(BASE + '/api/admin/sub/diff?id=' + id);
         document.getElementById('diffTitle').textContent = `上游差异 - ${name}`;
         document.getElementById('diffSummary').textContent = d.changed
           ? `基线 ${fmtBytes(d.baseline_size)} → 最新 ${fmtBytes(d.latest_size)} | +${d.added_lines} / -${d.removed_lines} 行${d.truncated ? '（输出已截断）' : ''}`
@@ -660,7 +705,7 @@
       const r = findRule(id);
       const slug = r ? r.slug : ('rule-' + id);
       try {
-        const resp = await fetch('/api/admin/sub/download_raw?id=' + id, {
+        const resp = await fetch(BASE + '/api/admin/sub/download_raw?id=' + id, {
           headers: { 'Authorization': getToken() }
         });
         if (!resp.ok) {
@@ -703,9 +748,9 @@
           const fd = new FormData();
           fd.append('id', String(id));
           fd.append('file', fileInput.files[0]);
-          await api('/api/admin/sub/upload_active?id=' + id, { method: 'POST', body: fd });
+          await api(BASE + '/api/admin/sub/upload_active?id=' + id, { method: 'POST', body: fd });
         } else if (textVal.trim() !== '') {
-          await api('/api/admin/sub/upload_active', { method: 'POST', json: { id, content: textVal } });
+          await api(BASE + '/api/admin/sub/upload_active', { method: 'POST', json: { id, content: textVal } });
         } else {
           return toast('请选择文件或粘贴内容', 'err');
         }
@@ -719,7 +764,7 @@
 
     async function validateActive(id) {
       try {
-        const res = await api('/api/admin/sub/validate', { method: 'POST', json: { id } });
+        const res = await api(BASE + '/api/admin/sub/validate', { method: 'POST', json: { id } });
         toast(`${res.message}（${fmtBytes(res.size)}）`, res.valid ? 'ok' : 'err');
       } catch (e) {
         toast(e.message, 'err');
@@ -731,12 +776,115 @@
       const name = r ? r.name : ('#' + id);
       if (!confirm(`确定删除规则「${name}」吗？（不会删除网盘里的实际文件）`)) return;
       try {
-        await api('/api/admin/sub/delete', { method: 'POST', json: { id } });
+        await api(BASE + '/api/admin/sub/delete', { method: 'POST', json: { id } });
         toast('已删除', 'ok');
         await loadRules();
       } catch (e) {
         toast(e.message, 'err');
       }
+    }
+
+    let modalFallbackSlug = '';
+    let customPaths = false;
+    let cachedRootDirs = null;
+
+    function randomSlug() {
+      const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+      let out = 'sub-';
+      const arr = new Uint8Array(6);
+      crypto.getRandomValues(arr);
+      for (let i = 0; i < arr.length; i++) out += chars[arr[i] % chars.length];
+      return out;
+    }
+
+    function autoSlug(name) {
+      const ascii = String(name || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 24);
+      if (ascii && ascii !== 'admin') return ascii;
+      if (!modalFallbackSlug) modalFallbackSlug = randomSlug();
+      return modalFallbackSlug;
+    }
+
+    function normalizeDir(d) {
+      d = String(d || '').trim().replace(/\\/g, '/').replace(/\/+/g, '/');
+      if (!d) return '';
+      if (!d.startsWith('/')) d = '/' + d;
+      if (d.length > 1) d = d.replace(/\/+$/, '');
+      return d;
+    }
+
+    function parentDir(p) {
+      p = normalizeDir(p);
+      const idx = p.lastIndexOf('/');
+      if (idx <= 0) return '';
+      return p.slice(0, idx);
+    }
+
+    function baseName(p) {
+      p = normalizeDir(p);
+      const idx = p.lastIndexOf('/');
+      return idx >= 0 ? p.slice(idx + 1) : p;
+    }
+
+    function effectiveSlug() {
+      const typed = document.getElementById('f_slug').value.trim();
+      if (typed) return typed;
+      return autoSlug(document.getElementById('f_name').value);
+    }
+
+    function extForPreset(preset) {
+      return preset === 'proxy_sub' ? '.yaml' : '.txt';
+    }
+
+    function defaultSubDir(rootName, preset) {
+      return '/' + rootName + (preset === 'proxy_sub' ? '/clash' : '/files');
+    }
+
+    function syncDerivedPaths() {
+      const dir = normalizeDir(document.getElementById('f_dir').value);
+      const slug = effectiveSlug();
+      const preset = document.getElementById('f_preset').value;
+      const ext = extForPreset(preset);
+      document.getElementById('slugPreview').textContent = slug;
+
+      if (!customPaths && dir && dir !== '/') {
+        document.getElementById('f_raw_path').value = `${dir}/${slug}-raw${ext}`;
+        document.getElementById('f_active_path').value = `${dir}/${slug}${ext}`;
+      }
+      const rawP = document.getElementById('f_raw_path').value.trim();
+      const actP = document.getElementById('f_active_path').value.trim();
+      const hint = document.getElementById('derivedPathsHint');
+      if (document.getElementById('f_mode').value === 'live_proxy') {
+        hint.textContent = '实时透传模式：每次直接转发源头内容';
+      } else if (rawP && actP) {
+        hint.textContent = `将自动存为：原版 ${rawP}，生效 ${actP}`;
+      } else {
+        hint.textContent = '填一个网盘目录，系统会自动分开保存「原版」和「生效」两个文件';
+      }
+    }
+
+    function renderPresetTabs() {
+      const key = document.getElementById('f_preset').value;
+      document.querySelectorAll('.preset-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-preset') === key);
+      });
+    }
+
+    function selectPreset(key) {
+      document.getElementById('f_preset').value = key;
+      renderPresetTabs();
+      onPresetChange();
+      if (!document.getElementById('f_id').value && cachedRootDirs && cachedRootDirs.length > 0) {
+        const curDir = normalizeDir(document.getElementById('f_dir').value);
+        const first = cachedRootDirs[0];
+        if (!curDir || curDir === defaultSubDir(first, key === 'proxy_sub' ? 'generic_file' : 'proxy_sub')) {
+          document.getElementById('f_dir').value = defaultSubDir(first, key);
+        }
+      }
+      syncDerivedPaths();
     }
 
     function onPresetChange() {
@@ -753,7 +901,68 @@
 
     function onModeChange() {
       const mode = document.getElementById('f_mode').value;
-      document.getElementById('activePathWrap').style.opacity = mode === 'live_proxy' ? '0.5' : '1';
+      const isLive = mode === 'live_proxy';
+      document.getElementById('dirWrap').style.display = isLive ? 'none' : '';
+      document.getElementById('activePathWrap').style.opacity = isLive ? '0.5' : '1';
+      syncDerivedPaths();
+    }
+
+    function onBasicInput() {
+      syncDerivedPaths();
+    }
+
+    function onSlugInput() {
+      syncDerivedPaths();
+    }
+
+    function onDirInput() {
+      const isEdit = !!document.getElementById('f_id').value;
+      const dir = normalizeDir(document.getElementById('f_dir').value);
+      if (isEdit && customPaths && dir && dir !== '/') {
+        const oldRaw = document.getElementById('f_raw_path').value.trim();
+        const oldAct = document.getElementById('f_active_path').value.trim();
+        if (oldRaw) document.getElementById('f_raw_path').value = `${dir}/${baseName(oldRaw)}`;
+        if (oldAct) document.getElementById('f_active_path').value = `${dir}/${baseName(oldAct)}`;
+      }
+      syncDerivedPaths();
+    }
+
+    function onCustomPathInput() {
+      customPaths = true;
+      syncDerivedPaths();
+    }
+
+    function pickDirChip(rootName) {
+      const preset = document.getElementById('f_preset').value;
+      document.getElementById('f_dir').value = defaultSubDir(rootName, preset);
+      onDirInput();
+    }
+
+    function renderDirChips(dirs) {
+      const wrap = document.getElementById('dirChips');
+      if (!dirs || !dirs.length) {
+        wrap.innerHTML = '';
+        return;
+      }
+      wrap.innerHTML = dirs.map(name =>
+        `<button type="button" class="chip" onclick="pickDirChip('${esc(name).replace(/'/g, "\\'")}')">/${esc(name)}</button>`
+      ).join('');
+    }
+
+    async function loadRootDirs() {
+      try {
+        const res = await api(BASE + '/api/fs/list', { method: 'POST', json: { path: '/' } });
+        const list = (res && Array.isArray(res.content)) ? res.content : (Array.isArray(res) ? res : []);
+        const dirs = list.filter(item => item && item.is_dir && item.name).map(item => item.name);
+        cachedRootDirs = dirs;
+        renderDirChips(dirs);
+        if (!document.getElementById('f_id').value && !document.getElementById('f_dir').value.trim() && dirs.length > 0) {
+          document.getElementById('f_dir').value = defaultSubDir(dirs[0], document.getElementById('f_preset').value);
+          syncDerivedPaths();
+        }
+      } catch (_) {
+        // Silent fallback: user can still type the folder path manually.
+      }
     }
 
     function genRandomToken() {
@@ -764,15 +973,20 @@
 
     function openRuleModal(id = null) {
       document.getElementById('f_id').value = id || '';
+      document.getElementById('advSection').open = false;
+      modalFallbackSlug = randomSlug();
+
       if (!id) {
+        customPaths = false;
         document.getElementById('ruleModalTitle').textContent = '新建规则';
         document.getElementById('f_name').value = '';
         document.getElementById('f_slug').value = '';
         document.getElementById('f_preset').value = 'proxy_sub';
         document.getElementById('f_mode').value = 'managed_local';
         document.getElementById('f_upstream_url').value = '';
-        document.getElementById('f_raw_path').value = '/clash/raw.yaml';
-        document.getElementById('f_active_path').value = '/clash/config.yaml';
+        document.getElementById('f_dir').value = '';
+        document.getElementById('f_raw_path').value = '';
+        document.getElementById('f_active_path').value = '';
         document.getElementById('f_token').value = '';
         document.getElementById('f_proxy').value = '';
         document.getElementById('f_interval').value = '0';
@@ -783,10 +997,12 @@
         document.getElementById('f_static_headers').value = '';
         document.getElementById('f_enabled').checked = true;
         document.getElementById('f_insecure').checked = false;
+        renderPresetTabs();
         onPresetChange();
       } else {
         const r = rules.find(x => x.id === id);
         if (!r) return;
+        customPaths = true;
         document.getElementById('ruleModalTitle').textContent = '编辑规则 - ' + r.name;
         document.getElementById('f_name').value = r.name || '';
         document.getElementById('f_slug').value = r.slug || '';
@@ -795,6 +1011,7 @@
         document.getElementById('f_upstream_url').value = r.upstream_url || '';
         document.getElementById('f_raw_path').value = r.raw_vfs_path || '';
         document.getElementById('f_active_path').value = r.active_vfs_path || '';
+        document.getElementById('f_dir').value = parentDir(r.active_vfs_path || r.raw_vfs_path || '');
         document.getElementById('f_token').value = r.token || '';
         document.getElementById('f_ua').value = r.upstream_ua || '';
         document.getElementById('f_proxy').value = r.proxy_url || '';
@@ -809,23 +1026,53 @@
         document.getElementById('f_enabled').checked = !!r.enabled;
         document.getElementById('f_validate_yaml').checked = !!r.validate_yaml;
         document.getElementById('f_insecure').checked = !!r.insecure_skip_verify;
+        renderPresetTabs();
       }
-      document.getElementById('slugPreview').textContent = document.getElementById('f_slug').value || 'router';
       onModeChange();
       openModal('ruleModal');
+      if (cachedRootDirs) {
+        renderDirChips(cachedRootDirs);
+        if (!id && !document.getElementById('f_dir').value.trim() && cachedRootDirs.length > 0) {
+          document.getElementById('f_dir').value = defaultSubDir(cachedRootDirs[0], document.getElementById('f_preset').value);
+          syncDerivedPaths();
+        }
+      }
+      loadRootDirs();
     }
 
     async function saveRule() {
       const id = Number(document.getElementById('f_id').value || 0);
+      const name = document.getElementById('f_name').value.trim();
+      const mode = document.getElementById('f_mode').value;
+      const preset = document.getElementById('f_preset').value;
+      const slug = effectiveSlug();
+      const dir = normalizeDir(document.getElementById('f_dir').value);
+      let rawPath = document.getElementById('f_raw_path').value.trim();
+      let activePath = document.getElementById('f_active_path').value.trim();
+
+      if (!name) return toast('请填写名称', 'err');
+      if (!document.getElementById('f_upstream_url').value.trim()) return toast('请填写源头链接', 'err');
+
+      if (mode === 'managed_local' && !activePath) {
+        if (!dir || dir === '/') {
+          return toast('请填写网盘保存目录（例如 /local/clash）', 'err');
+        }
+        const ext = extForPreset(preset);
+        activePath = `${dir}/${slug}${ext}`;
+        if (!rawPath) rawPath = `${dir}/${slug}-raw${ext}`;
+      } else if (mode === 'managed_local' && !rawPath && dir && dir !== '/') {
+        rawPath = `${dir}/${slug}-raw${extForPreset(preset)}`;
+      }
+
       const payload = {
         id,
-        name: document.getElementById('f_name').value.trim(),
-        slug: document.getElementById('f_slug').value.trim(),
-        preset: document.getElementById('f_preset').value,
-        mode: document.getElementById('f_mode').value,
+        name,
+        slug,
+        preset,
+        mode,
         upstream_url: document.getElementById('f_upstream_url').value.trim(),
-        raw_vfs_path: document.getElementById('f_raw_path').value.trim(),
-        active_vfs_path: document.getElementById('f_active_path').value.trim(),
+        raw_vfs_path: rawPath,
+        active_vfs_path: activePath,
         token: document.getElementById('f_token').value.trim(),
         upstream_ua: document.getElementById('f_ua').value.trim(),
         proxy_url: document.getElementById('f_proxy').value.trim(),
@@ -842,7 +1089,7 @@
         insecure_skip_verify: document.getElementById('f_insecure').checked
       };
       try {
-        await api(id ? '/api/admin/sub/update' : '/api/admin/sub/create', { method: 'POST', json: payload });
+        await api(BASE + (id ? '/api/admin/sub/update' : '/api/admin/sub/create'), { method: 'POST', json: payload });
         closeModal('ruleModal');
         toast('保存成功', 'ok');
         await loadRules();
@@ -853,9 +1100,6 @@
 
     function openModal(id) { document.getElementById(id).classList.add('open'); }
     function closeModal(id) { document.getElementById(id).classList.remove('open'); }
-    document.getElementById('f_slug').addEventListener('input', e => {
-      document.getElementById('slugPreview').textContent = e.target.value || 'router';
-    });
 
     initApp();
   </script>

@@ -35,3 +35,5 @@ output/
 
 .VSCodeCounter
 *.syso
+# AIRouter local artifacts (command logs)
+.airouter

@@ -123,6 +123,7 @@ func UpdateIndex() {
 		"main_color: undefined":                fmt.Sprintf("main_color: '%s'", mainColor),
 	}
 	conf.ManageHtml = replaceStrings(conf.RawIndexHtml, replaceMap1)
+	conf.ManageHtml = injectSubMenuScript(conf.ManageHtml)
 	utils.Log.Debug("Applying replacements for manage pages...")
 	replaceMap2 := map[string]string{
 		"<!-- customize head -->": customizeHead,
