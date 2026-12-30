@@ -132,6 +132,10 @@ func Init(e *gin.Engine) {
 	g.Any("/@mediabrowser/*path", handles.EmbyAPI)
 	// OpenSubsonic API（自带鉴权与开关判断）
 	g.Any("/@rest/*path", handles.SubsonicAPI)
+	// 远程文件托管与订阅中转
+	g.GET("/@sub/:slug", handles.ServeSub)
+	g.HEAD("/@sub/:slug", handles.ServeSub)
+	g.GET("/@sub-admin", handles.SubAdminUI)
 
 	_fs(auth.Group("/fs"))
 	// 媒体库公开 API：与文件浏览一致，允许访客访问（访客仍受自身 base_path/权限限制）
@@ -281,6 +285,21 @@ func admin(g *gin.RouterGroup) {
 	transcodeAdmin.GET("/workers", handles.ListTranscodeWorkers)
 	transcodeAdmin.GET("/jobs", handles.ListTranscodeJobs)
 	transcodeAdmin.POST("/cancel", handles.CancelTranscodeJob)
+
+	// 远程文件托管与订阅中转管理
+	subAdmin := g.Group("/sub")
+	subAdmin.GET("/presets", handles.ListSubPresets)
+	subAdmin.GET("/list", handles.ListSubRules)
+	subAdmin.GET("/get", handles.GetSubRule)
+	subAdmin.POST("/create", handles.CreateSubRule)
+	subAdmin.POST("/update", handles.UpdateSubRule)
+	subAdmin.POST("/delete", handles.DeleteSubRule)
+	subAdmin.POST("/check", handles.CheckSubRule)
+	subAdmin.POST("/ack", handles.AckSubRule)
+	subAdmin.GET("/diff", handles.DiffSubRule)
+	subAdmin.GET("/download_raw", handles.DownloadSubRaw)
+	subAdmin.POST("/upload_active", handles.UploadSubActive)
+	subAdmin.POST("/validate", handles.ValidateSubActive)
 }
 
 func fsAndShare(g *gin.RouterGroup) {

@@ -1,0 +1,863 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OpenList 远程文件托管与订阅中转</title>
+  <style>
+    :root {
+      --bg: #f5f7fb;
+      --card: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --danger: #dc2626;
+      --danger-bg: #fef2f2;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+      --warn-border: #fcd34d;
+      --ok: #15803d;
+      --ok-bg: #f0fdf4;
+      --info-bg: #eff6ff;
+      --info: #1d4ed8;
+      --input-bg: #ffffff;
+      --code-bg: #f1f5f9;
+      --shadow: 0 1px 3px rgba(15, 23, 42, .06), 0 1px 2px rgba(15, 23, 42, .04);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --card: #111827;
+        --border: #1f2937;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --primary: #3b82f6;
+        --primary-hover: #2563eb;
+        --danger: #f87171;
+        --danger-bg: #2a1215;
+        --warn: #fbbf24;
+        --warn-bg: #271f09;
+        --warn-border: #78350f;
+        --ok: #4ade80;
+        --ok-bg: #0b2618;
+        --info-bg: #10203a;
+        --info: #60a5fa;
+        --input-bg: #0f172a;
+        --code-bg: #0f172a;
+        --shadow: none;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1120px; margin: 0 auto; padding: 20px 16px 48px; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 18px;
+    }
+    header h1 { margin: 0; font-size: 20px; }
+    header .sub { font-size: 13px; color: var(--muted); }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+    .stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px; margin-bottom: 18px;
+    }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px 16px; box-shadow: var(--shadow);
+    }
+    .stat-card .label { font-size: 12px; color: var(--muted); }
+    .stat-card .val { font-size: 24px; font-weight: 700; margin-top: 2px; }
+    .stat-card.warn .val { color: var(--warn); }
+    .stat-card.err .val { color: var(--danger); }
+
+    button, .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      border: 1px solid var(--border); background: var(--card); color: var(--text);
+      padding: 7px 12px; border-radius: 8px; font-size: 13px; cursor: pointer;
+      transition: .15s ease; text-decoration: none;
+    }
+    button:hover, .btn:hover { background: var(--code-bg); }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    button.primary:hover { background: var(--primary-hover); }
+    button.danger { color: var(--danger); border-color: rgba(220,38,38,.35); }
+    button.danger:hover { background: var(--danger-bg); }
+    button.warn { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-border); }
+    button.sm { padding: 5px 10px; font-size: 12px; }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; margin-bottom: 14px; box-shadow: var(--shadow);
+    }
+    .card.changed { border-color: var(--warn-border); }
+    .card-head {
+      display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between;
+      gap: 10px; margin-bottom: 10px;
+    }
+    .card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .card-title h3 { margin: 0; font-size: 16px; }
+    .badge {
+      display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px;
+      border-radius: 999px; border: 1px solid transparent;
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-border); }
+    .badge.err { background: var(--danger-bg); color: var(--danger); }
+    .badge.info { background: var(--info-bg); color: var(--info); }
+    .badge.muted { background: var(--code-bg); color: var(--muted); }
+
+    .meta-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 6px 16px; font-size: 12.5px; color: var(--muted); margin: 10px 0;
+    }
+    .meta-grid b { color: var(--text); font-weight: 600; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; word-break: break-all; }
+    .quota {
+      background: var(--code-bg); border-radius: 8px; padding: 10px 12px; margin: 10px 0;
+      font-size: 12.5px;
+    }
+    .bar {
+      height: 8px; background: var(--border); border-radius: 999px; overflow: hidden; margin-top: 6px;
+    }
+    .bar > div { height: 100%; background: var(--primary); transition: width .25s ease; }
+    .bar > div.high { background: var(--danger); }
+    .url-box {
+      display: flex; gap: 8px; align-items: center; margin: 10px 0;
+    }
+    .url-box input {
+      flex: 1; font-size: 12.5px; background: var(--code-bg);
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .error-line {
+      background: var(--danger-bg); color: var(--danger); border-radius: 8px;
+      padding: 8px 10px; font-size: 12.5px; margin: 8px 0; word-break: break-word;
+    }
+
+    input, select, textarea {
+      width: 100%; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--input-bg); color: var(--text); font-size: 13px;
+    }
+    textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; min-height: 160px; resize: vertical; }
+    label { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+    .hint { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .form-full { grid-column: 1 / -1; }
+    @media (max-width: 680px) { .form-grid { grid-template-columns: 1fr; } }
+    .check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+    .check-row input[type=checkbox] { width: auto; }
+
+    .login-box { max-width: 420px; margin: 60px auto; }
+    .empty { text-align: center; padding: 48px 16px; color: var(--muted); }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, .5);
+      display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      width: 100%; max-width: 760px; max-height: 90vh; overflow-y: auto; padding: 20px;
+    }
+    .modal-head {
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;
+    }
+    .modal-head h2 { margin: 0; font-size: 17px; }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+
+    pre.diff {
+      background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; font-size: 12px; overflow-x: auto; max-height: 60vh; margin: 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      white-space: pre;
+    }
+    .diff-add { color: var(--ok); background: var(--ok-bg); display: inline-block; min-width: 100%; }
+    .diff-del { color: var(--danger); background: var(--danger-bg); display: inline-block; min-width: 100%; }
+    .diff-hunk { color: var(--info); font-weight: 600; }
+
+    #toast {
+      position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff;
+      padding: 10px 16px; border-radius: 8px; font-size: 13px; display: none; z-index: 100;
+      max-width: 420px; box-shadow: 0 4px 12px rgba(0,0,0,.25);
+    }
+    #toast.err { background: #dc2626; }
+    #toast.ok { background: #15803d; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="loginView" class="card login-box hidden">
+      <h2 style="margin-top:0">管理员登录</h2>
+      <p class="hint" style="margin-bottom:14px">检测到尚未登录 OpenList 或凭证已失效。请输入管理员账号密码，或直接粘贴后台 Token。</p>
+      <div style="margin-bottom:10px">
+        <label>用户名</label>
+        <input id="loginUser" placeholder="admin" />
+      </div>
+      <div style="margin-bottom:12px">
+        <label>密码</label>
+        <input id="loginPass" type="password" placeholder="管理员密码" />
+      </div>
+      <button class="primary" style="width:100%;margin-bottom:14px" onclick="doLogin()">登录</button>
+      <hr style="border:none;border-top:1px solid var(--border);margin:14px 0" />
+      <div style="margin-bottom:10px">
+        <label>或直接填写 Admin Token</label>
+        <input id="loginToken" placeholder="粘贴 JWT 或系统 Token" />
+      </div>
+      <button style="width:100%" onclick="saveManualToken()">使用 Token 进入</button>
+    </div>
+
+    <div id="appView" class="hidden">
+      <header>
+        <div>
+          <h1>远程文件托管与订阅中转</h1>
+          <div class="sub">上游变更自动比对提醒 · 原版与生效文件分离 · 保留流量/到期等非文件头信息</div>
+        </div>
+        <div class="toolbar">
+          <button class="primary" onclick="openRuleModal()">+ 新建规则</button>
+          <button onclick="loadRules()">刷新列表</button>
+          <a class="btn" href="/">返回 OpenList</a>
+          <button onclick="logout()">退出登录</button>
+        </div>
+      </header>
+
+      <div class="stats">
+        <div class="stat-card"><div class="label">规则总数</div><div class="val" id="statTotal">0</div></div>
+        <div class="stat-card warn"><div class="label">上游已变更</div><div class="val" id="statChanged">0</div></div>
+        <div class="stat-card err"><div class="label">检查异常</div><div class="val" id="statErr">0</div></div>
+      </div>
+
+      <div id="ruleList"></div>
+    </div>
+  </div>
+
+  <!-- Create/Edit Modal -->
+  <div id="ruleModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="ruleModalTitle">新建规则</h2>
+        <button class="sm" onclick="closeModal('ruleModal')">关闭</button>
+      </div>
+      <input type="hidden" id="f_id" />
+      <div class="form-grid">
+        <div>
+          <label>规则名称 *</label>
+          <input id="f_name" placeholder="例如：主力机场软路由" />
+        </div>
+        <div>
+          <label>固定路径标识 (Slug) *</label>
+          <input id="f_slug" placeholder="例如：router" />
+          <div class="hint">对外地址：/@sub/<span id="slugPreview">router</span>?token=...</div>
+        </div>
+        <div>
+          <label>预设模板</label>
+          <select id="f_preset" onchange="onPresetChange()">
+            <option value="proxy_sub">代理订阅 (Clash / Mihomo / sing-box)</option>
+            <option value="generic_file">通用远程文件 (IPTV / 规则集 / 文本)</option>
+          </select>
+        </div>
+        <div>
+          <label>转发模式</label>
+          <select id="f_mode" onchange="onModeChange()">
+            <option value="managed_local">本地托管（正文发修改后文件 + 头信息从源头拿）</option>
+            <option value="live_proxy">实时透传（每次直接转发源头最新内容）</option>
+          </select>
+        </div>
+        <div class="form-full">
+          <label>上游源头链接 *</label>
+          <input id="f_upstream_url" placeholder="https://example.com/subscribe?..." />
+        </div>
+        <div>
+          <label>源头原版文件路径 (OpenList 网盘)</label>
+          <input id="f_raw_path" placeholder="/clash/raw.yaml" />
+          <div class="hint">检测到上游变更时自动下载到这里，供你下载给 AI 改</div>
+        </div>
+        <div id="activePathWrap">
+          <label>生效文件路径 (OpenList 网盘) *</label>
+          <input id="f_active_path" placeholder="/clash/config.yaml" />
+          <div class="hint">改完上传覆盖这里；订阅链接永远发这一份</div>
+        </div>
+        <div>
+          <label>访问密码 (Token)</label>
+          <div style="display:flex;gap:6px">
+            <input id="f_token" placeholder="留空自动生成随机密码" />
+            <button type="button" class="sm" onclick="genRandomToken()">随机</button>
+          </div>
+        </div>
+        <div>
+          <label>请求上游时的 User-Agent</label>
+          <input id="f_ua" placeholder="clash.meta" />
+        </div>
+        <div>
+          <label>上游代理地址（可选）</label>
+          <input id="f_proxy" placeholder="http://127.0.0.1:7890 或 socks5://..." />
+        </div>
+        <div>
+          <label>定时检查源头间隔（分钟）</label>
+          <input id="f_interval" type="number" min="0" value="0" />
+          <div class="hint">0 表示仅手动点击「检查上游」或在拉取头信息时比对</div>
+        </div>
+        <div>
+          <label>头信息缓存时间（秒）</label>
+          <input id="f_ttl" type="number" min="0" value="300" />
+          <div class="hint">避免软路由频繁刷新时反复请求源头</div>
+        </div>
+        <div>
+          <label>上游超时时间（秒）</label>
+          <input id="f_timeout" type="number" min="3" max="120" value="20" />
+        </div>
+        <div class="form-full">
+          <label>透传的非文件响应头（逗号分隔）</label>
+          <input id="f_pass_headers" placeholder="subscription-userinfo,profile-update-interval,profile-web-page-url,content-disposition,content-type" />
+        </div>
+        <div>
+          <label>输出文件名（可选）</label>
+          <input id="f_filename" placeholder="留空默认用生效文件名" />
+        </div>
+        <div>
+          <label>输出 Content-Type（可选）</label>
+          <input id="f_ct" placeholder="text/yaml; charset=utf-8" />
+        </div>
+        <div>
+          <label>自定义请求头（JSON，可选）</label>
+          <input id="f_req_headers" placeholder='{"Authorization":"Bearer xxx"}' />
+        </div>
+        <div>
+          <label>固定附加响应头（JSON，可选）</label>
+          <input id="f_static_headers" placeholder='{"profile-update-interval":"24"}' />
+        </div>
+        <div class="check-row">
+          <input id="f_enabled" type="checkbox" checked />
+          <label for="f_enabled" style="margin:0">启用此规则</label>
+        </div>
+        <div class="check-row">
+          <input id="f_validate_yaml" type="checkbox" checked />
+          <label for="f_validate_yaml" style="margin:0">开启 YAML 格式校验（防 AI 改坏配置）</label>
+        </div>
+        <div class="check-row">
+          <input id="f_insecure" type="checkbox" />
+          <label for="f_insecure" style="margin:0">跳过上游 TLS 证书校验</label>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button onclick="closeModal('ruleModal')">取消</button>
+        <button class="primary" onclick="saveRule()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Diff Modal -->
+  <div id="diffModal" class="modal-backdrop">
+    <div class="modal" style="max-width:920px">
+      <div class="modal-head">
+        <h2 id="diffTitle">上游变更差异</h2>
+        <button class="sm" onclick="closeModal('diffModal')">关闭</button>
+      </div>
+      <div id="diffSummary" class="hint" style="margin-bottom:8px"></div>
+      <pre id="diffBody" class="diff"></pre>
+      <div class="modal-foot">
+        <button onclick="closeModal('diffModal')">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Upload / Paste Active File Modal -->
+  <div id="uploadModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="uploadTitle">上传 / 粘贴修改后生效文件</h2>
+        <button class="sm" onclick="closeModal('uploadModal')">关闭</button>
+      </div>
+      <input type="hidden" id="u_id" />
+      <p class="hint" style="margin-top:0">上传成功后会自动更新生效文件，并自动清除「上游已变更」提醒。</p>
+      <div style="margin-bottom:14px">
+        <label>方式一：选择本地文件上传</label>
+        <input id="u_file" type="file" />
+      </div>
+      <div>
+        <label>方式二：直接粘贴 AI 修改后的文本内容</label>
+        <textarea id="u_text" placeholder="在此粘贴 YAML / 配置正文..."></textarea>
+      </div>
+      <div class="modal-foot">
+        <button onclick="closeModal('uploadModal')">取消</button>
+        <button class="primary" onclick="submitUploadActive()">上传并设为生效</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    let rules = [];
+    let presets = [];
+
+    function getToken() { return localStorage.getItem('token') || ''; }
+    function setToken(t) { localStorage.setItem('token', t); }
+    function clearToken() { localStorage.removeItem('token'); }
+
+    function toast(msg, kind = '') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = kind;
+      el.style.display = 'block';
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function fmtBytes(n) {
+      if (!n || n <= 0) return '0 B';
+      const units = ['B','KB','MB','GB','TB'];
+      let i = 0, v = n;
+      while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+      return v.toFixed(i === 0 ? 0 : 2) + ' ' + units[i];
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      if (isNaN(d.getTime())) return iso;
+      return d.toLocaleString('zh-CN', { hour12: false });
+    }
+
+    async function api(url, opts = {}) {
+      const headers = Object.assign({}, opts.headers || {});
+      const tok = getToken();
+      if (tok) headers['Authorization'] = tok;
+      if (opts.json !== undefined) {
+        headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(opts.json);
+        delete opts.json;
+      }
+      const resp = await fetch(url, Object.assign({}, opts, { headers }));
+      const data = await resp.json();
+      if (data.code === 401 || data.code === 403) {
+        showLogin();
+        throw new Error(data.message || '未登录或无管理员权限');
+      }
+      if (data.code !== 200) {
+        throw new Error(data.message || '请求失败');
+      }
+      return data.data;
+    }
+
+    function showLogin() {
+      document.getElementById('loginView').classList.remove('hidden');
+      document.getElementById('appView').classList.add('hidden');
+    }
+
+    function showApp() {
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+    }
+
+    async function doLogin() {
+      try {
+        const username = document.getElementById('loginUser').value.trim();
+        const password = document.getElementById('loginPass').value;
+        const resp = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await resp.json();
+        if (data.code !== 200 || !data.data || !data.data.token) {
+          throw new Error(data.message || '登录失败');
+        }
+        setToken(data.data.token);
+        await initApp();
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+    }
+
+    async function saveManualToken() {
+      const t = document.getElementById('loginToken').value.trim();
+      if (!t) return toast('请输入 Token', 'err');
+      setToken(t);
+      await initApp();
+    }
+
+    function logout() {
+      clearToken();
+      showLogin();
+    }
+
+    async function initApp() {
+      if (!getToken()) { showLogin(); return; }
+      try {
+        presets = await api('/api/admin/sub/presets');
+        showApp();
+        await loadRules();
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+    }
+
+    async function loadRules() {
+      try {
+        rules = await api('/api/admin/sub/list') || [];
+        renderRules();
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+    }
+
+    function renderRules() {
+      document.getElementById('statTotal').textContent = rules.length;
+      document.getElementById('statChanged').textContent = rules.filter(r => r.upstream_changed).length;
+      document.getElementById('statErr').textContent = rules.filter(r => r.last_check_error).length;
+
+      const wrap = document.getElementById('ruleList');
+      if (!rules.length) {
+        wrap.innerHTML = `<div class="card empty">还没有任何规则，点击右上角「+ 新建规则」开始配置。</div>`;
+        return;
+      }
+      wrap.innerHTML = rules.map(renderRuleCard).join('');
+    }
+
+    function renderRuleCard(r) {
+      const fullUrl = location.origin + r.sub_path;
+      let statusBadge = `<span class="badge ok">✅ 已同步</span>`;
+      if (r.last_check_error) statusBadge = `<span class="badge err">❌ 检查失败</span>`;
+      else if (r.upstream_changed) statusBadge = `<span class="badge warn">⚠️ 上游已变更</span>`;
+      else if (r.mode === 'managed_local' && !r.active_exists) statusBadge = `<span class="badge warn">⏳ 待上传生效文件</span>`;
+
+      const presetLabel = r.preset === 'proxy_sub' ? '代理订阅' : '通用文件';
+      const modeLabel = r.mode === 'managed_local' ? '本地托管' : '实时透传';
+
+      let quotaHtml = '';
+      if (r.userinfo && (r.userinfo.has_total || r.userinfo.has_expire)) {
+        const ui = r.userinfo;
+        const pct = Math.round(ui.used_percent || 0);
+        const expireStr = ui.expire_time ? new Date(ui.expire_time).toLocaleDateString('zh-CN') : '长期/未知';
+        quotaHtml = `
+          <div class="quota">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px">
+              <span>已用 <b>${fmtBytes(ui.used)}</b> / 总量 <b>${ui.has_total ? fmtBytes(ui.total) : '不限'}</b>${ui.has_total ? `（剩余 ${fmtBytes(ui.remaining)}，${pct}%）` : ''}</span>
+              <span>到期时间：<b>${esc(expireStr)}</b></span>
+            </div>
+            ${ui.has_total ? `<div class="bar"><div class="${pct >= 85 ? 'high' : ''}" style="width:${pct}%"></div></div>` : ''}
+          </div>`;
+      }
+
+      const errHtml = r.last_check_error ? `<div class="error-line">最近错误：${esc(r.last_check_error)}</div>` : '';
+
+      return `
+        <div class="card ${r.upstream_changed ? 'changed' : ''}">
+          <div class="card-head">
+            <div class="card-title">
+              <h3>${esc(r.name)}</h3>
+              ${statusBadge}
+              <span class="badge info">${presetLabel}</span>
+              <span class="badge muted">${modeLabel}</span>
+              ${r.enabled ? '' : '<span class="badge err">已停用</span>'}
+            </div>
+            <div class="hint">上次检查：${fmtTime(r.last_check_at)}</div>
+          </div>
+          ${errHtml}
+          ${quotaHtml}
+          <div class="meta-grid">
+            <div>原版文件：<b class="mono">${esc(r.raw_vfs_path || '(仅快照缓存)')}</b> ${r.raw_exists ? '✓' : ''}</div>
+            <div>生效文件：<b class="mono">${esc(r.active_vfs_path || '(实时透传模式)')}</b> ${r.active_exists ? `(${fmtBytes(r.active_size)})` : ''}</div>
+            <div>定时检查：<b>${r.check_interval_min > 0 ? '每 ' + r.check_interval_min + ' 分钟' : '仅手动/拉取头信息时'}</b></div>
+            <div>代理：<b>${esc(r.proxy_url || '跟随系统默认/直连')}</b></div>
+          </div>
+          <div class="url-box">
+            <input readonly value="${esc(fullUrl)}" />
+            <button class="sm" onclick="copyRuleUrl(${r.id})">复制订阅链接</button>
+          </div>
+          <div class="actions">
+            <button class="sm primary" onclick="checkRule(${r.id}, this)">检查上游</button>
+            <button class="sm" onclick="showDiff(${r.id})">查看差异</button>
+            ${r.upstream_changed ? `<button class="sm warn" onclick="ackRule(${r.id})">忽略本次变更</button>` : ''}
+            <button class="sm" onclick="downloadRaw(${r.id})">下载源头原版</button>
+            ${r.mode === 'managed_local' ? `<button class="sm" onclick="openUploadModal(${r.id})">上传/粘贴生效文件</button>` : ''}
+            ${r.mode === 'managed_local' ? `<button class="sm" onclick="validateActive(${r.id})">校验格式</button>` : ''}
+            <button class="sm" onclick="openRuleModal(${r.id})">编辑</button>
+            <button class="sm danger" onclick="deleteRule(${r.id})">删除</button>
+          </div>
+        </div>`;
+    }
+
+    function findRule(id) { return rules.find(x => x.id === id); }
+
+    function copyRuleUrl(id) {
+      const r = findRule(id);
+      if (!r) return;
+      copyText(location.origin + r.sub_path);
+    }
+
+    function copyText(text) {
+      navigator.clipboard.writeText(text).then(() => toast('已复制到剪贴板', 'ok')).catch(() => toast('复制失败，请手动复制', 'err'));
+    }
+
+    async function checkRule(id, btn) {
+      btn.disabled = true;
+      const old = btn.textContent;
+      btn.textContent = '检查中...';
+      try {
+        const res = await api('/api/admin/sub/check', { method: 'POST', json: { id, force_save: true } });
+        toast(res.changed ? '⚠️ 检测到上游发生变更，已更新原版文件！' : '检查完成，上游无变化', res.changed ? '' : 'ok');
+        await loadRules();
+      } catch (e) {
+        toast('检查失败：' + e.message, 'err');
+        await loadRules();
+      } finally {
+        btn.disabled = false;
+        btn.textContent = old;
+      }
+    }
+
+    async function ackRule(id) {
+      if (!confirm('确认忽略本次上游变更，将当前最新上游设为新基线？')) return;
+      try {
+        await api('/api/admin/sub/ack', { method: 'POST', json: { id } });
+        toast('已清除变更标记', 'ok');
+        await loadRules();
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+    }
+
+    async function showDiff(id) {
+      const r = findRule(id);
+      const name = r ? r.name : ('#' + id);
+      try {
+        const d = await api('/api/admin/sub/diff?id=' + id);
+        document.getElementById('diffTitle').textContent = `上游差异 - ${name}`;
+        document.getElementById('diffSummary').textContent = d.changed
+          ? `基线 ${fmtBytes(d.baseline_size)} → 最新 ${fmtBytes(d.latest_size)} | +${d.added_lines} / -${d.removed_lines} 行${d.truncated ? '（输出已截断）' : ''}`
+          : '基线与最新上游内容完全一致';
+        const bodyEl = document.getElementById('diffBody');
+        if (!d.changed) {
+          bodyEl.textContent = '无差异';
+        } else {
+          bodyEl.innerHTML = d.unified.split('\n').map(line => {
+            if (line.startsWith('@@')) return `<span class="diff-hunk">${esc(line)}</span>`;
+            if (line.startsWith('+') && !line.startsWith('+++')) return `<span class="diff-add">${esc(line)}</span>`;
+            if (line.startsWith('-') && !line.startsWith('---')) return `<span class="diff-del">${esc(line)}</span>`;
+            return esc(line);
+          }).join('\n');
+        }
+        openModal('diffModal');
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+    }
+
+    async function downloadRaw(id) {
+      const r = findRule(id);
+      const slug = r ? r.slug : ('rule-' + id);
+      try {
+        const resp = await fetch('/api/admin/sub/download_raw?id=' + id, {
+          headers: { 'Authorization': getToken() }
+        });
+        if (!resp.ok) {
+          const text = await resp.text();
+          throw new Error(text || '下载失败');
+        }
+        const blob = await resp.blob();
+        const cd = resp.headers.get('Content-Disposition') || '';
+        let filename = slug + '.raw';
+        const m = cd.match(/filename\*=UTF-8''([^;]+)|filename="?([^";]+)"?/i);
+        if (m) filename = decodeURIComponent(m[1] || m[2]);
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(a.href);
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+    }
+
+    function openUploadModal(id) {
+      const r = findRule(id);
+      const name = r ? r.name : ('#' + id);
+      document.getElementById('u_id').value = id;
+      document.getElementById('uploadTitle').textContent = `上传 / 粘贴生效文件 - ${name}`;
+      document.getElementById('u_file').value = '';
+      document.getElementById('u_text').value = '';
+      openModal('uploadModal');
+    }
+
+    async function submitUploadActive() {
+      const id = Number(document.getElementById('u_id').value);
+      const fileInput = document.getElementById('u_file');
+      const textVal = document.getElementById('u_text').value;
+      try {
+        if (fileInput.files && fileInput.files.length > 0) {
+          const fd = new FormData();
+          fd.append('id', String(id));
+          fd.append('file', fileInput.files[0]);
+          await api('/api/admin/sub/upload_active?id=' + id, { method: 'POST', body: fd });
+        } else if (textVal.trim() !== '') {
+          await api('/api/admin/sub/upload_active', { method: 'POST', json: { id, content: textVal } });
+        } else {
+          return toast('请选择文件或粘贴内容', 'err');
+        }
+        closeModal('uploadModal');
+        toast('上传成功，已设为最新生效配置', 'ok');
+        await loadRules();
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+    }
+
+    async function validateActive(id) {
+      try {
+        const res = await api('/api/admin/sub/validate', { method: 'POST', json: { id } });
+        toast(`${res.message}（${fmtBytes(res.size)}）`, res.valid ? 'ok' : 'err');
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+    }
+
+    async function deleteRule(id) {
+      const r = findRule(id);
+      const name = r ? r.name : ('#' + id);
+      if (!confirm(`确定删除规则「${name}」吗？（不会删除网盘里的实际文件）`)) return;
+      try {
+        await api('/api/admin/sub/delete', { method: 'POST', json: { id } });
+        toast('已删除', 'ok');
+        await loadRules();
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+    }
+
+    function onPresetChange() {
+      const isNew = !document.getElementById('f_id').value;
+      if (!isNew) return;
+      const key = document.getElementById('f_preset').value;
+      const p = presets.find(x => x.key === key);
+      if (!p) return;
+      document.getElementById('f_pass_headers').value = p.default_pass_headers;
+      document.getElementById('f_ua').value = p.default_ua;
+      document.getElementById('f_ct').value = p.default_content_type;
+      document.getElementById('f_validate_yaml').checked = !!p.default_validate_yaml;
+    }
+
+    function onModeChange() {
+      const mode = document.getElementById('f_mode').value;
+      document.getElementById('activePathWrap').style.opacity = mode === 'live_proxy' ? '0.5' : '1';
+    }
+
+    function genRandomToken() {
+      const arr = new Uint8Array(18);
+      crypto.getRandomValues(arr);
+      document.getElementById('f_token').value = btoa(String.fromCharCode(...arr)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+    }
+
+    function openRuleModal(id = null) {
+      document.getElementById('f_id').value = id || '';
+      if (!id) {
+        document.getElementById('ruleModalTitle').textContent = '新建规则';
+        document.getElementById('f_name').value = '';
+        document.getElementById('f_slug').value = '';
+        document.getElementById('f_preset').value = 'proxy_sub';
+        document.getElementById('f_mode').value = 'managed_local';
+        document.getElementById('f_upstream_url').value = '';
+        document.getElementById('f_raw_path').value = '/clash/raw.yaml';
+        document.getElementById('f_active_path').value = '/clash/config.yaml';
+        document.getElementById('f_token').value = '';
+        document.getElementById('f_proxy').value = '';
+        document.getElementById('f_interval').value = '0';
+        document.getElementById('f_ttl').value = '300';
+        document.getElementById('f_timeout').value = '20';
+        document.getElementById('f_filename').value = '';
+        document.getElementById('f_req_headers').value = '';
+        document.getElementById('f_static_headers').value = '';
+        document.getElementById('f_enabled').checked = true;
+        document.getElementById('f_insecure').checked = false;
+        onPresetChange();
+      } else {
+        const r = rules.find(x => x.id === id);
+        if (!r) return;
+        document.getElementById('ruleModalTitle').textContent = '编辑规则 - ' + r.name;
+        document.getElementById('f_name').value = r.name || '';
+        document.getElementById('f_slug').value = r.slug || '';
+        document.getElementById('f_preset').value = r.preset || 'proxy_sub';
+        document.getElementById('f_mode').value = r.mode || 'managed_local';
+        document.getElementById('f_upstream_url').value = r.upstream_url || '';
+        document.getElementById('f_raw_path').value = r.raw_vfs_path || '';
+        document.getElementById('f_active_path').value = r.active_vfs_path || '';
+        document.getElementById('f_token').value = r.token || '';
+        document.getElementById('f_ua').value = r.upstream_ua || '';
+        document.getElementById('f_proxy').value = r.proxy_url || '';
+        document.getElementById('f_interval').value = r.check_interval_min ?? 0;
+        document.getElementById('f_ttl').value = r.header_cache_ttl_sec ?? 300;
+        document.getElementById('f_timeout').value = r.timeout_sec ?? 20;
+        document.getElementById('f_pass_headers').value = r.pass_headers || '';
+        document.getElementById('f_filename').value = r.output_filename || '';
+        document.getElementById('f_ct').value = r.output_content_type || '';
+        document.getElementById('f_req_headers').value = r.custom_req_headers || '';
+        document.getElementById('f_static_headers').value = r.static_resp_headers || '';
+        document.getElementById('f_enabled').checked = !!r.enabled;
+        document.getElementById('f_validate_yaml').checked = !!r.validate_yaml;
+        document.getElementById('f_insecure').checked = !!r.insecure_skip_verify;
+      }
+      document.getElementById('slugPreview').textContent = document.getElementById('f_slug').value || 'router';
+      onModeChange();
+      openModal('ruleModal');
+    }
+
+    async function saveRule() {
+      const id = Number(document.getElementById('f_id').value || 0);
+      const payload = {
+        id,
+        name: document.getElementById('f_name').value.trim(),
+        slug: document.getElementById('f_slug').value.trim(),
+        preset: document.getElementById('f_preset').value,
+        mode: document.getElementById('f_mode').value,
+        upstream_url: document.getElementById('f_upstream_url').value.trim(),
+        raw_vfs_path: document.getElementById('f_raw_path').value.trim(),
+        active_vfs_path: document.getElementById('f_active_path').value.trim(),
+        token: document.getElementById('f_token').value.trim(),
+        upstream_ua: document.getElementById('f_ua').value.trim(),
+        proxy_url: document.getElementById('f_proxy').value.trim(),
+        check_interval_min: Number(document.getElementById('f_interval').value || 0),
+        header_cache_ttl_sec: Number(document.getElementById('f_ttl').value || 0),
+        timeout_sec: Number(document.getElementById('f_timeout').value || 20),
+        pass_headers: document.getElementById('f_pass_headers').value.trim(),
+        output_filename: document.getElementById('f_filename').value.trim(),
+        output_content_type: document.getElementById('f_ct').value.trim(),
+        custom_req_headers: document.getElementById('f_req_headers').value.trim(),
+        static_resp_headers: document.getElementById('f_static_headers').value.trim(),
+        enabled: document.getElementById('f_enabled').checked,
+        validate_yaml: document.getElementById('f_validate_yaml').checked,
+        insecure_skip_verify: document.getElementById('f_insecure').checked
+      };
+      try {
+        await api(id ? '/api/admin/sub/update' : '/api/admin/sub/create', { method: 'POST', json: payload });
+        closeModal('ruleModal');
+        toast('保存成功', 'ok');
+        await loadRules();
+      } catch (e) {
+        toast(e.message, 'err');
+      }
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add('open'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    document.getElementById('f_slug').addEventListener('input', e => {
+      document.getElementById('slugPreview').textContent = e.target.value || 'router';
+    });
+
+    initApp();
+  </script>
+</body>
+</html>
